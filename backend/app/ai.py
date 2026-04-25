@@ -156,6 +156,82 @@ async def extract_order_from_text(text: str) -> dict[str, Any]:
     return _parse_tool_call(response)
 
 
+async def transcribe_audio(audio_bytes: bytes, mime_type: str = "audio/webm") -> str:
+    """Transcribe audio to text using Gemini multimodal."""
+    client = _client()
+    contents = [
+        types.Content(
+            role="user",
+            parts=[
+                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                types.Part.from_text(
+                    text="Transcreva literalmente o áudio em português brasileiro. Responda APENAS com a transcrição, sem comentários."
+                ),
+            ],
+        )
+    ]
+    config = types.GenerateContentConfig(temperature=0.0)
+    response = await client.aio.models.generate_content(
+        model=_model(),
+        contents=contents,
+        config=config,
+    )
+    text = getattr(response, "text", None) or ""
+    return text.strip()
+
+
+async def generate_response_message(
+    task: dict[str, Any], operator_instruction: str | None = None
+) -> str:
+    """Generate a friendly customer-facing reply for a given task.
+
+    If operator_instruction is provided (text or transcribed voice from the operator),
+    the AI rewrites it into a polished, friendly message addressed to the customer,
+    keeping the operator's intent.
+    """
+    client = _client()
+
+    itens_txt = "\n".join(
+        f"- {it.get('quantidade', 1)}x {it.get('nome', '')}"
+        + (f" ({it.get('observacao')})" if it.get("observacao") else "")
+        for it in (task.get("itens") or [])
+    ) or "(nenhum item estruturado)"
+
+    contexto = f"""Pedido do cliente:
+Título: {task.get('titulo')}
+Cliente: {task.get('cliente')}
+Categoria: {task.get('categoria')}
+Prioridade: {task.get('prioridade')}
+Endereço: {task.get('endereco') or '-'}
+Pagamento: {task.get('pagamento') or '-'}
+Itens:
+{itens_txt}
+Transcrição original do cliente: "{task.get('transcricao')}"
+Status atual: {task.get('status')}
+"""
+
+    if operator_instruction:
+        prompt = f"""{contexto}
+
+O lojista quer responder ao cliente. Mensagem/instrução do lojista (pode estar em linguagem informal, transcrita de voz):
+\"\"\"{operator_instruction}\"\"\"
+
+Reescreva isso como uma resposta curta (1-3 frases), educada, em português brasileiro, em primeira pessoa do lojista, falando diretamente com o cliente. Mantenha a intenção original. Retorne APENAS o texto da mensagem, sem aspas, sem prefixos."""
+    else:
+        prompt = f"""{contexto}
+
+Escreva uma resposta curta (1-2 frases), educada e simpática, em português brasileiro, confirmando para o cliente que o pedido foi recebido e está sendo preparado. Inclua um tempo estimado plausível se fizer sentido. Retorne APENAS o texto da mensagem, sem aspas, sem prefixos."""
+
+    config = types.GenerateContentConfig(temperature=0.4)
+    response = await client.aio.models.generate_content(
+        model=_model(),
+        contents=prompt,
+        config=config,
+    )
+    text = getattr(response, "text", None) or ""
+    return text.strip().strip('"').strip("'")
+
+
 def _parse_tool_call(response: Any) -> dict[str, Any]:
     candidates = getattr(response, "candidates", None) or []
     for cand in candidates:

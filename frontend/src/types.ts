@@ -6,6 +6,16 @@ export interface OrderItem {
   observacao?: string | null;
 }
 
+export interface TaskMessage {
+  id: string;
+  from: "operator" | "client";
+  text: string;
+  instruction?: string | null;
+  audio_base64?: string | null;
+  sent_to_telegram?: boolean;
+  created_at: string;
+}
+
 export interface Task {
   id: string;
   status: TaskStatus;
@@ -16,8 +26,10 @@ export interface Task {
   prioridade: "alta" | "normal";
   categoria: "pedido" | "manutencao" | "outro";
   transcricao: string;
+  resposta_cliente?: string | null;
   cliente: string;
   telegram_chat_id?: number | null;
+  messages?: TaskMessage[];
   created_at: string;
   updated_at: string;
 }

@@ -23,12 +23,32 @@ class TaskStore:
             "status": "new",
             "created_at": now,
             "updated_at": now,
+            "messages": [],
             **data,
         }
         async with self._lock:
             self._tasks[task_id] = task
         await self._broadcast({"type": "task_created", "task": task})
         return task
+
+    async def get_task(self, task_id: str) -> dict[str, Any] | None:
+        async with self._lock:
+            task = self._tasks.get(task_id)
+            return dict(task) if task else None
+
+    async def append_message(
+        self, task_id: str, message: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        async with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+            msgs = task.setdefault("messages", [])
+            msgs.append(message)
+            task["updated_at"] = datetime.now(timezone.utc).isoformat()
+            updated = dict(task)
+        await self._broadcast({"type": "task_updated", "task": updated})
+        return updated
 
     async def update_status(self, task_id: str, status: str) -> dict[str, Any] | None:
         async with self._lock:

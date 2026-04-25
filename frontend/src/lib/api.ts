@@ -57,3 +57,35 @@ export async function checkHealth(): Promise<{
   const res = await fetch(`${API_BASE}/api/health`);
   return res.json();
 }
+
+export async function respondToClient(
+  taskId: string,
+  instruction?: string,
+  sendTelegram: boolean = true,
+): Promise<{ task: Task; message: { text: string; audio_base64?: string | null } }> {
+  const res = await fetch(`${API_BASE}/api/tasks/${taskId}/respond`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instruction: instruction ?? null, send_telegram: sendTelegram }),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to respond: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function transcribeAudio(blob: Blob): Promise<string> {
+  const fd = new FormData();
+  fd.append("audio", blob, "input.webm");
+  const res = await fetch(`${API_BASE}/api/transcribe`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to transcribe: ${detail}`);
+  }
+  const data = await res.json();
+  return data.text as string;
+}

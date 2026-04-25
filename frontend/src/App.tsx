@@ -3,7 +3,6 @@ import { LayoutGrid, List, Mic, Wifi, WifiOff } from "lucide-react";
 import {
   apiBase,
   checkHealth,
-  deleteTask,
   fetchTasks,
   updateTaskStatus,
   wsUrl,
@@ -13,6 +12,7 @@ import { Kanban } from "./components/Kanban";
 import { TaskList } from "./components/TaskList";
 import { Stats } from "./components/Stats";
 import { SimulateBox } from "./components/SimulateBox";
+import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { cn } from "./lib/utils";
 
 const STATUS_FLOW: Record<TaskStatus, TaskStatus | null> = {
@@ -21,17 +21,12 @@ const STATUS_FLOW: Record<TaskStatus, TaskStatus | null> = {
   ready: "delivered",
   delivered: null,
 };
-const STATUS_PREV: Record<TaskStatus, TaskStatus | null> = {
-  new: null,
-  in_progress: "new",
-  ready: "in_progress",
-  delivered: "ready",
-};
 
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [connected, setConnected] = useState(false);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [health, setHealth] = useState<{
     telegram_enabled: boolean;
     gemini_enabled: boolean;
@@ -68,7 +63,10 @@ export default function App() {
         const evt: WSEvent = JSON.parse(ev.data);
         if (evt.type === "snapshot") setTasks(evt.tasks);
         else if (evt.type === "task_created")
-          setTasks((cur) => [evt.task, ...cur.filter((t) => t.id !== evt.task.id)]);
+          setTasks((cur) => [
+            evt.task,
+            ...cur.filter((t) => t.id !== evt.task.id),
+          ]);
         else if (evt.type === "task_updated")
           setTasks((cur) =>
             cur.map((t) => (t.id === evt.task.id ? evt.task : t)),
@@ -99,46 +97,52 @@ export default function App() {
     const next = STATUS_FLOW[task.status];
     if (next) await updateTaskStatus(task.id, next);
   };
-  const retreat = async (task: Task) => {
-    const prev = STATUS_PREV[task.status];
-    if (prev) await updateTaskStatus(task.id, prev);
-  };
-  const remove = async (task: Task) => {
-    await deleteTask(task.id);
-  };
+
+  const openTask = tasks.find((t) => t.id === openTaskId) ?? null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-violet-950 text-white">
-      <div className="mx-auto max-w-7xl p-6">
-        <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
+      {/* Subtle radial accent */}
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(60%_40%_at_50%_0%,rgba(139,92,246,0.10),transparent)]" />
+
+      <div className="mx-auto max-w-[1400px] p-6">
+        <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <Mic className="h-6 w-6 text-violet-400" />
-              <h1 className="text-2xl font-bold">VozPedido</h1>
-              <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase text-violet-300">
-                MVP
-              </span>
+            <div className="flex items-center gap-2.5">
+              <div className="grid h-8 w-8 place-items-center rounded-md bg-violet-500/15 ring-1 ring-violet-400/30">
+                <Mic className="h-4 w-4 text-violet-300" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-lg font-semibold tracking-tight">
+                    VozPedido
+                  </h1>
+                  <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-violet-300">
+                    Live
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500">
+                  Pedidos por voz → dashboard estruturado pro lojista
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-sm text-white/60">
-              Pedidos por voz no Telegram → dashboard estruturado pro lojista.
-            </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <StatusPill label="Telegram" ok={!!health?.telegram_enabled} />
             <StatusPill label="Gemini" ok={!!health?.gemini_enabled} />
             <StatusPill
-              label={connected ? "live" : "off"}
+              label={connected ? "online" : "offline"}
               ok={connected}
               icon={connected ? Wifi : WifiOff}
             />
-            <div className="flex rounded-lg border border-white/10 bg-white/5 p-0.5">
+            <div className="ml-1 flex rounded-md border border-white/10 bg-white/5 p-0.5">
               <button
                 onClick={() => setView("kanban")}
                 className={cn(
-                  "flex items-center gap-1 rounded-md px-2 py-1 text-xs",
+                  "flex items-center gap-1 rounded-sm px-2 py-1 text-[11px]",
                   view === "kanban"
-                    ? "bg-white/15 text-white"
-                    : "text-white/50 hover:text-white",
+                    ? "bg-white/10 text-white"
+                    : "text-zinc-400 hover:text-white",
                 )}
               >
                 <LayoutGrid className="h-3 w-3" /> Kanban
@@ -146,10 +150,10 @@ export default function App() {
               <button
                 onClick={() => setView("list")}
                 className={cn(
-                  "flex items-center gap-1 rounded-md px-2 py-1 text-xs",
+                  "flex items-center gap-1 rounded-sm px-2 py-1 text-[11px]",
                   view === "list"
-                    ? "bg-white/15 text-white"
-                    : "text-white/50 hover:text-white",
+                    ? "bg-white/10 text-white"
+                    : "text-zinc-400 hover:text-white",
                 )}
               >
                 <List className="h-3 w-3" /> Lista
@@ -158,11 +162,11 @@ export default function App() {
           </div>
         </header>
 
-        <div className="mb-4">
+        <div className="mb-5">
           <Stats tasks={tasks} />
         </div>
 
-        <div className="mb-6">
+        <div className="mb-5">
           <SimulateBox />
         </div>
 
@@ -170,17 +174,18 @@ export default function App() {
           <Kanban
             tasks={sortedTasks}
             onAdvance={advance}
-            onRetreat={retreat}
-            onDelete={remove}
+            onOpen={(t) => setOpenTaskId(t.id)}
           />
         ) : (
-          <TaskList tasks={sortedTasks} />
+          <TaskList tasks={sortedTasks} onOpen={(t) => setOpenTaskId(t.id)} />
         )}
 
-        <footer className="mt-10 text-center text-[11px] text-white/30">
+        <footer className="mt-10 text-center text-[10px] text-zinc-700">
           API: {apiBase}
         </footer>
       </div>
+
+      <TaskDetailDrawer task={openTask} onClose={() => setOpenTaskId(null)} />
     </div>
   );
 }
@@ -197,17 +202,17 @@ function StatusPill({
   return (
     <span
       className={cn(
-        "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+        "flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium",
         ok
-          ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300"
-          : "border-zinc-500/40 bg-zinc-500/10 text-zinc-400",
+          ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+          : "border-zinc-600/40 bg-zinc-800/40 text-zinc-500",
       )}
     >
-      {Icon && <Icon className="h-3 w-3" />}
+      {Icon && <Icon className="h-2.5 w-2.5" />}
       <span
         className={cn(
           "h-1.5 w-1.5 rounded-full",
-          ok ? "bg-emerald-400" : "bg-zinc-500",
+          ok ? "bg-emerald-400" : "bg-zinc-600",
         )}
       />
       {label}

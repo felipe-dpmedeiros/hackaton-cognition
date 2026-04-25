@@ -1,23 +1,23 @@
-import { useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
   MapPin,
   Package,
+  Sparkles,
   Truck,
-  Trash2,
   User,
   Wrench,
+  MessageCircle,
 } from "lucide-react";
 import type { Task, TaskStatus } from "../types";
 import { cn } from "../lib/utils";
 
-const COLUMNS: { id: TaskStatus; label: string; tone: string }[] = [
-  { id: "new", label: "Novos Pedidos", tone: "from-amber-500/30 to-amber-600/10" },
-  { id: "in_progress", label: "Em Preparo", tone: "from-blue-500/30 to-blue-600/10" },
-  { id: "ready", label: "Pronto", tone: "from-emerald-500/30 to-emerald-600/10" },
-  { id: "delivered", label: "Entregue", tone: "from-zinc-500/30 to-zinc-600/10" },
+const COLUMNS: { id: TaskStatus; label: string; dot: string }[] = [
+  { id: "new", label: "Novos", dot: "bg-amber-400" },
+  { id: "in_progress", label: "Em preparo", dot: "bg-blue-400" },
+  { id: "ready", label: "Prontos", dot: "bg-emerald-400" },
+  { id: "delivered", label: "Entregues", dot: "bg-zinc-500" },
 ];
 
 const STATUS_FLOW: Record<TaskStatus, TaskStatus | null> = {
@@ -27,44 +27,36 @@ const STATUS_FLOW: Record<TaskStatus, TaskStatus | null> = {
   delivered: null,
 };
 
-const STATUS_PREV: Record<TaskStatus, TaskStatus | null> = {
-  new: null,
-  in_progress: "new",
-  ready: "in_progress",
-  delivered: "ready",
-};
-
 interface Props {
   tasks: Task[];
   onAdvance: (task: Task) => void;
-  onRetreat: (task: Task) => void;
-  onDelete: (task: Task) => void;
+  onOpen: (task: Task) => void;
 }
 
-export function Kanban({ tasks, onAdvance, onRetreat, onDelete }: Props) {
+export function Kanban({ tasks, onAdvance, onOpen }: Props) {
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
       {COLUMNS.map((col) => {
         const colTasks = tasks.filter((t) => t.status === col.id);
         return (
           <div
             key={col.id}
-            className={cn(
-              "rounded-xl border border-white/10 bg-gradient-to-b p-3 backdrop-blur-sm",
-              col.tone,
-            )}
+            className="rounded-xl border border-white/10 bg-zinc-900/40 p-3"
           >
             <div className="mb-3 flex items-center justify-between px-1">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-white">
-                {col.label}
-              </h3>
-              <span className="rounded-full bg-black/30 px-2 py-0.5 text-xs text-white/80">
+              <div className="flex items-center gap-2">
+                <span className={cn("h-1.5 w-1.5 rounded-full", col.dot)} />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                  {col.label}
+                </h3>
+              </div>
+              <span className="rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
                 {colTasks.length}
               </span>
             </div>
             <div className="flex flex-col gap-2">
               {colTasks.length === 0 && (
-                <div className="rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-white/40">
+                <div className="rounded-lg border border-dashed border-white/5 p-4 text-center text-[11px] text-zinc-600">
                   vazio
                 </div>
               )}
@@ -73,8 +65,7 @@ export function Kanban({ tasks, onAdvance, onRetreat, onDelete }: Props) {
                   key={task.id}
                   task={task}
                   onAdvance={onAdvance}
-                  onRetreat={onRetreat}
-                  onDelete={onDelete}
+                  onOpen={onOpen}
                 />
               ))}
             </div>
@@ -88,51 +79,56 @@ export function Kanban({ tasks, onAdvance, onRetreat, onDelete }: Props) {
 interface CardProps {
   task: Task;
   onAdvance: (task: Task) => void;
-  onRetreat: (task: Task) => void;
-  onDelete: (task: Task) => void;
+  onOpen: (task: Task) => void;
 }
 
-function TaskCard({ task, onAdvance, onRetreat, onDelete }: CardProps) {
-  const [expanded, setExpanded] = useState(false);
+function TaskCard({ task, onAdvance, onOpen }: CardProps) {
   const next = STATUS_FLOW[task.status];
-  const prev = STATUS_PREV[task.status];
   const isUrgent = task.prioridade === "alta";
   const Icon = task.categoria === "manutencao" ? Wrench : Package;
+  const responded = (task.messages?.length ?? 0) > 0;
 
   return (
     <div
+      onClick={() => onOpen(task)}
       className={cn(
-        "group rounded-lg border bg-zinc-900/80 p-3 text-white shadow-md transition hover:border-white/30",
-        isUrgent ? "border-red-500/60" : "border-white/10",
+        "group cursor-pointer rounded-lg border bg-zinc-950/60 p-3 transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-zinc-900",
+        isUrgent ? "border-rose-500/40" : "border-white/5",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-white/70" />
-          <h4 className="text-sm font-medium leading-tight">{task.titulo}</h4>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+          <h4 className="truncate text-sm font-medium text-zinc-100">
+            {task.titulo}
+          </h4>
         </div>
-        {isUrgent && (
-          <span className="flex items-center gap-1 rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-300">
-            <AlertTriangle className="h-3 w-3" /> SOS
-          </span>
-        )}
+        <div className="flex items-center gap-1">
+          {responded && (
+            <span title="Respondido" className="text-violet-300">
+              <Sparkles className="h-3 w-3" />
+            </span>
+          )}
+          {isUrgent && (
+            <span className="flex items-center gap-0.5 rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-rose-300">
+              <AlertTriangle className="h-2.5 w-2.5" /> SOS
+            </span>
+          )}
+        </div>
       </div>
 
       {task.itens.length > 0 && (
-        <ul className="mt-2 space-y-0.5 text-xs text-white/80">
-          {task.itens.slice(0, expanded ? task.itens.length : 3).map((it, i) => (
-            <li key={i} className="flex items-start gap-1">
-              <span className="text-white/40">•</span>
-              <span>
-                <span className="font-semibold">{it.quantidade}x</span> {it.nome}
-                {it.observacao ? (
-                  <span className="text-white/50"> — {it.observacao}</span>
-                ) : null}
-              </span>
+        <ul className="mt-2 space-y-0.5 text-[11px] text-zinc-400">
+          {task.itens.slice(0, 3).map((it, i) => (
+            <li key={i} className="truncate">
+              <span className="font-semibold text-zinc-300">
+                {it.quantidade}x
+              </span>{" "}
+              {it.nome}
             </li>
           ))}
-          {!expanded && task.itens.length > 3 && (
-            <li className="text-[10px] text-white/40">
+          {task.itens.length > 3 && (
+            <li className="text-[10px] text-zinc-600">
               +{task.itens.length - 3} mais...
             </li>
           )}
@@ -140,79 +136,58 @@ function TaskCard({ task, onAdvance, onRetreat, onDelete }: CardProps) {
       )}
 
       {task.endereco && (
-        <div className="mt-2 flex items-start gap-1 text-xs text-white/70">
-          <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-          <span className="line-clamp-2">{task.endereco}</span>
+        <div className="mt-2 flex items-start gap-1 text-[11px] text-zinc-400">
+          <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-1">{task.endereco}</span>
         </div>
       )}
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-white/50">
-        <span className="flex items-center gap-1">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+        <span className="flex items-center gap-0.5">
           <User className="h-3 w-3" />
-          {task.cliente}
+          <span className="max-w-[110px] truncate">{task.cliente}</span>
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-0.5">
           <Clock className="h-3 w-3" />
           {timeAgo(task.created_at)}
         </span>
         {task.pagamento && (
-          <span className="rounded bg-white/10 px-1.5 py-0.5">
-            {task.pagamento}
-          </span>
+          <span className="rounded bg-white/5 px-1 py-0.5">{task.pagamento}</span>
         )}
       </div>
 
-      {expanded && task.transcricao && (
-        <div className="mt-2 rounded bg-black/40 p-2 text-[11px] italic text-white/60">
-          “{task.transcricao}”
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <button
-          onClick={() => setExpanded((v) => !v)}
-          className="text-[10px] uppercase tracking-wide text-white/50 hover:text-white"
-        >
-          {expanded ? "menos" : "mais"}
-        </button>
-        <div className="flex items-center gap-1">
-          {prev && (
-            <button
-              onClick={() => onRetreat(task)}
-              className="rounded bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10"
-              title="Voltar"
-            >
-              ←
-            </button>
-          )}
-          {next && (
-            <button
-              onClick={() => onAdvance(task)}
-              className="flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
-              title={`Avançar para ${next}`}
-            >
-              {next === "in_progress" && "Aceitar"}
-              {next === "ready" && (
-                <>
-                  <CheckCircle2 className="h-3 w-3" /> Pronto
-                </>
-              )}
-              {next === "delivered" && (
-                <>
-                  <Truck className="h-3 w-3" /> Entregar
-                </>
-              )}
-            </button>
-          )}
+      {next && (
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/5 pt-2">
           <button
-            onClick={() => onDelete(task)}
-            className="rounded bg-white/5 px-2 py-1 text-white/40 hover:bg-red-500/20 hover:text-red-300"
-            title="Excluir"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(task);
+            }}
+            className="flex items-center gap-1 text-[10px] text-zinc-500 hover:text-violet-300"
           >
-            <Trash2 className="h-3 w-3" />
+            <MessageCircle className="h-3 w-3" /> Responder
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdvance(task);
+            }}
+            className="flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/25"
+          >
+            {next === "in_progress" && "Aceitar →"}
+            {next === "ready" && (
+              <>
+                <CheckCircle2 className="h-3 w-3" /> Pronto
+              </>
+            )}
+            {next === "delivered" && (
+              <>
+                <Truck className="h-3 w-3" /> Entregar
+              </>
+            )}
           </button>
         </div>
-      </div>
+      )}
     </div>
   );
 }

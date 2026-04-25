@@ -37,12 +37,18 @@ async def _handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     file = await context.bot.get_file(media.file_id)
     audio_bytes = bytes(await file.download_as_bytearray())
-    mime = (
-        getattr(msg.voice, "mime_type", None)
-        or getattr(msg.audio, "mime_type", None)
+    raw_mime = (
+        (getattr(msg.voice, "mime_type", None) if msg.voice else None)
+        or (getattr(msg.audio, "mime_type", None) if msg.audio else None)
         or "audio/ogg"
     )
-    await msg.reply_text("Ouvindo seu áudio...")
+    # Strip codec params (e.g. "audio/ogg; codecs=opus") - Gemini wants base mime
+    mime = raw_mime.split(";")[0].strip().lower()
+    # Telegram voice is OGG Opus; Gemini accepts audio/ogg
+    if mime not in {"audio/ogg", "audio/mp3", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac", "audio/aiff"}:
+        mime = "audio/ogg"
+    logger.info("Processing audio: %d bytes, mime=%s (raw=%s)", len(audio_bytes), mime, raw_mime)
+    await msg.reply_text("🎙️ Ouvindo seu áudio...")
     try:
         order = await extract_order_from_audio(audio_bytes, mime_type=mime)
     except Exception as exc:
